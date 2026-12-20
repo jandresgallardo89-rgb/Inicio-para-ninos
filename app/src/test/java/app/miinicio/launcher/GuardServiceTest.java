@@ -13,13 +13,16 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 
 import java.util.Collections;
 import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 31)
+@Config(sdk = {24, 31})
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
 public class GuardServiceTest {
     private GuardService guard;
     private Prefs prefs;
@@ -80,8 +83,13 @@ public class GuardServiceTest {
     @Test
     public void notificationShadeIsClosed() {
         open("com.android.systemui", "android.widget.FrameLayout");
-        assertEquals(Collections.singletonList(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE),
-                actions());
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            assertEquals(Collections.singletonList(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE),
+                    actions());
+        } else {
+            List<android.content.Intent> sent = shadowOf(RuntimeEnvironment.getApplication()).getBroadcastIntents();
+            assertEquals(android.content.Intent.ACTION_CLOSE_SYSTEM_DIALOGS, sent.get(sent.size() - 1).getAction());
+        }
     }
 
     @Test

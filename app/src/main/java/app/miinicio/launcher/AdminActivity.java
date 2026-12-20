@@ -11,7 +11,9 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.View;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -24,9 +26,11 @@ public class AdminActivity extends Activity {
     private static final int REQ_CHANGE_PIN = 22;
 
     private Prefs prefs;
-    private TextView sessionInfo, appsCount;
+    private TextView sessionInfo, appsCount, usageToday, usageDetail, extraInfo;
+    private View usageBar, usageFill, usageRest;
     private LinearLayout statusBox;
     private EditText nameEdit;
+    private Speaker testSpeaker;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         @Override
@@ -73,6 +77,12 @@ public class AdminActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        if (testSpeaker != null) testSpeaker.shutdown();
+        super.onDestroy();
+    }
+
+    @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_CHANGE_PIN && res == RESULT_OK) {
@@ -86,6 +96,41 @@ public class AdminActivity extends Activity {
                 : n == 1 ? "1 app en el inicio" : n + " apps en el inicio");
         StatusList.fill(this, statusBox);
         updateSessionInfo();
+        updateUsage();
+    }
+
+    /** Today's screen time against the daily limit. */
+    private void updateUsage() {
+        long now = Clock.now();
+        long used = UsageStore.get(this).total(UsageStore.dayKey(now));
+        long allowance = Schedule.allowanceMs(prefs);
+        usageToday.setText(Schedule.duration(used));
+        String detail;
+        if (allowance < 0) {
+            detail = "de pantalla hoy · sin límite diario";
+            usageBar.setVisibility(View.GONE);
+        } else {
+            long left = Math.max(0, allowance - used);
+            detail = "de " + Schedule.duration(allowance) + " permitidos hoy · "
+                    + (left == 0 ? "tiempo terminado" : "quedan " + Schedule.duration(left + 59_999));
+            usageBar.setVisibility(View.VISIBLE);
+            float frac = Math.min(1f, used / (float) allowance);
+            LinearLayout.LayoutParams fill = (LinearLayout.LayoutParams) usageFill.getLayoutParams();
+            fill.weight = frac;
+            usageFill.setLayoutParams(fill);
+            LinearLayout.LayoutParams rest = (LinearLayout.LayoutParams) usageRest.getLayoutParams();
+            rest.weight = 1f - frac;
+            usageRest.setLayoutParams(rest);
+            usageFill.setBackground(Ui.round(left == 0 ? Ui.DANGER : Ui.ACCENT, dp(5)));
+        }
+        Schedule.State st = Schedule.state(this, now);
+        if (st == Schedule.State.OUTSIDE_SCHEDULE) detail += "\nAhora está fuera del horario permitido";
+        usageDetail.setText(detail);
+        int bonus = prefs.bonusMinutesToday();
+        extraInfo.setText(prefs.dailyLimitMinutes() == 0
+                ? "Sin límite diario: el tiempo extra no hace falta."
+                : bonus == 0 ? "Hoy no se ha dado tiempo extra."
+                : "Hoy diste " + Schedule.duration(bonus * 60_000L) + " extra.");
     }
 
     private void updateSessionInfo() {
@@ -99,10 +144,10 @@ public class AdminActivity extends Activity {
     private ScrollView buildLayout() {
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.ADULT_BG);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
+        // On tablets and in landscape the panel stays a readable column in the middle.
+        LinearLayout col = new Ui.MaxWidthLayout(this, Ui.readableWidth(this));
         col.setPadding(dp(18), dp(20), dp(18), dp(32));
-        scroll.addView(col);
+        scroll.addView(col, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
 
         col.addView(Ui.title(this, "Panel del adulto"));
         sessionInfo = Ui.body(this, "");
@@ -118,6 +163,10 @@ public class AdminActivity extends Activity {
         pick.setOnClickListener(v -> startActivityForResult(
                 new Intent(this, AppPickerActivity.class), REQ_APPS));
         apps.addView(pick, Ui.lp(-1, -2, dp(12)));
+
+        buildUsageCard(col);
+        buildScheduleCard(col);
+        buildVoiceCard(col);
 
         // --- Look
         LinearLayout look = section(col, "🎨  Personalizar", null);
@@ -206,10 +255,173 @@ public class AdminActivity extends Activity {
         remove.setOnClickListener(v -> confirmUninstall());
         danger.addView(remove, Ui.lp(-1, -2, dp(12)));
 
-        TextView version = Ui.text(this, "Mi Inicio 1.0", 12, 0xFFA0A3B8, Ui.semi(this));
+        TextView version = Ui.text(this, "Mi Inicio " + versionName(), 12, 0xFFA0A3B8, Ui.semi(this));
         version.setGravity(Gravity.CENTER);
         col.addView(version, Ui.lp(-1, -2, dp(18)));
         return scroll;
+    }
+
+    private void buildUsageCard(LinearLayout col) {
+        LinearLayout card = section(col, "📊  Tiempo de pantalla", null);
+        usageToday = Ui.text(this, "", 34, Ui.TEXT, Ui.black(this));
+        card.addView(usageToday, Ui.lp(-1, -2, dp(6)));
+        usageDetail = Ui.body(this, "");
+        card.addView(usageDetail, Ui.lp(-1, -2));
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setBackground(Ui.round(0xFFE6E8F2, dp(5)));
+        usageFill = new View(this);
+        bar.addView(usageFill, new LinearLayout.LayoutParams(0, -1, 0f));
+        usageRest = new View(this);
+        bar.addView(usageRest, new LinearLayout.LayoutParams(0, -1, 1f));
+        usageBar = bar;
+        card.addView(bar, Ui.lp(-1, dp(10), dp(12)));
+
+        TextView more = Ui.button(this, "Ver detalle por día y por app", false);
+        more.setOnClickListener(v -> startActivity(new Intent(this, UsageActivity.class)));
+        card.addView(more, Ui.lp(-1, -2, dp(14)));
+    }
+
+    private void buildScheduleCard(LinearLayout col) {
+        LinearLayout card = section(col, "⏰  Horario y límite de uso",
+                "Fuera del horario, o cuando se acaba el tiempo del día, las apps se cierran, "
+                        + "la pantalla se bloquea y el inicio muestra «Es hora de descansar».");
+
+        LinearLayout times = new LinearLayout(this);
+        times.setOrientation(LinearLayout.VERTICAL);
+        card.addView(Ui.switchRow(this, "Limitar el horario", "Solo se puede usar en estas horas y días",
+                prefs.scheduleEnabled(), on -> {
+                    prefs.setScheduleEnabled(on);
+                    prefs.touchAdultSession();
+                    times.setVisibility(on ? View.VISIBLE : View.GONE);
+                    updateUsage();
+                }), Ui.lp(-1, -2, dp(8)));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout from = new LinearLayout(this);
+        from.setOrientation(LinearLayout.VERTICAL);
+        from.addView(Ui.label(this, "Desde"));
+        from.addView(Ui.timeButton(this, prefs.scheduleStart(), m -> {
+            prefs.setScheduleTimes(m, prefs.scheduleEnd());
+            prefs.touchAdultSession();
+            updateUsage();
+        }), Ui.lp(-1, -2));
+        row.addView(from, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout to = new LinearLayout(this);
+        to.setOrientation(LinearLayout.VERTICAL);
+        to.addView(Ui.label(this, "Hasta"));
+        to.addView(Ui.timeButton(this, prefs.scheduleEnd(), m -> {
+            prefs.setScheduleTimes(prefs.scheduleStart(), m);
+            prefs.touchAdultSession();
+            updateUsage();
+        }), Ui.lp(-1, -2));
+        LinearLayout.LayoutParams toLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        toLp.leftMargin = dp(12);
+        row.addView(to, toLp);
+        times.addView(row, Ui.lp(-1, -2));
+        times.addView(Ui.label(this, "Días permitidos"));
+        times.addView(Ui.dayPicker(this, prefs.scheduleDays(), mask -> {
+            prefs.setScheduleDays(mask);
+            prefs.touchAdultSession();
+            updateUsage();
+        }), Ui.lp(-1, -2));
+        times.setVisibility(prefs.scheduleEnabled() ? View.VISIBLE : View.GONE);
+        card.addView(times, Ui.lp(-1, -2));
+
+        card.addView(Ui.label(this, "Tiempo máximo de pantalla por día"));
+        card.addView(Ui.chipGrid(this, new String[]{"Sin límite", "30 min", "1 h", "1 h 30", "2 h", "3 h"},
+                new int[]{0, 30, 60, 90, 120, 180}, prefs.dailyLimitMinutes(), 3, m -> {
+                    prefs.setDailyLimitMinutes(m);
+                    prefs.touchAdultSession();
+                    updateUsage();
+                }), Ui.lp(-1, -2));
+
+        card.addView(Ui.label(this, "Dar tiempo extra solo por hoy"));
+        LinearLayout extra = new LinearLayout(this);
+        extra.setOrientation(LinearLayout.HORIZONTAL);
+        int[] extras = {15, 30, 60};
+        for (int i = 0; i < extras.length; i++) {
+            final int m = extras[i];
+            TextView b = Ui.button(this, "+" + (m == 60 ? "1 h" : m + " min"), false);
+            b.setTextSize(15);
+            b.setPadding(dp(6), dp(11), dp(6), dp(11));
+            b.setOnClickListener(v -> {
+                if (prefs.dailyLimitMinutes() == 0) {
+                    Toast.makeText(this, "No hay límite diario activo", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                prefs.addBonusMinutesToday(m);
+                prefs.touchAdultSession();
+                updateUsage();
+                Toast.makeText(this, "✅ " + m + " minutos más para hoy", Toast.LENGTH_SHORT).show();
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) p.leftMargin = dp(8);
+            extra.addView(b, p);
+        }
+        card.addView(extra, Ui.lp(-1, -2));
+        extraInfo = Ui.body(this, "");
+        extraInfo.setTextSize(13);
+        card.addView(extraInfo, Ui.lp(-1, -2, dp(6)));
+
+        card.addView(Ui.switchRow(this, "Mantener la pantalla encendida",
+                "Mientras se puede usar, la pantalla no se apaga ni se bloquea sola. "
+                        + "Al terminar el tiempo se bloquea.",
+                prefs.keepScreenOn(), on -> {
+                    prefs.setKeepScreenOn(on);
+                    prefs.touchAdultSession();
+                }), Ui.lp(-1, -2, dp(14)));
+
+        card.addView(Ui.label(this, "Avisar cuando la pantalla lleve encendida"));
+        card.addView(Ui.chips(this, new String[]{"30 min", "1 h", "2 h", "Nunca"},
+                new int[]{30, 60, 120, 0}, prefs.longUseAlertMinutes(), m -> {
+                    prefs.setLongUseAlertMinutes(m);
+                    prefs.touchAdultSession();
+                }), Ui.lp(-1, -2));
+    }
+
+    private void buildVoiceCard(LinearLayout col) {
+        LinearLayout card = section(col, "🔊  Avisos por voz",
+                "El teléfono dice en voz alta lo que pasa, para que puedas estar pendiente "
+                        + "sin mirar la pantalla. Todo queda también en el registro de hoy.");
+        card.addView(Ui.switchRow(this, "Decir qué app se abre o se cierra",
+                "«Se abrió YouTube Kids», «Se cerró Cámara», «Se bloqueó Ajustes»",
+                prefs.speakApps(), on -> {
+                    prefs.setSpeakApps(on);
+                    prefs.touchAdultSession();
+                }), Ui.lp(-1, -2, dp(8)));
+        card.addView(Ui.switchRow(this, "Avisos de tiempo",
+                "«Quedan 5 minutos», «Se acabó el tiempo», «La pantalla lleva encendida una hora»",
+                prefs.speakTime(), on -> {
+                    prefs.setSpeakTime(on);
+                    prefs.touchAdultSession();
+                }), Ui.lp(-1, -2));
+        TextView note = Ui.body(this, "La voz sale con el volumen de notificaciones: si el teléfono está "
+                + "en silencio o en vibración, no se oye.");
+        note.setTextSize(13);
+        card.addView(note, Ui.lp(-1, -2, dp(6)));
+        TextView test = Ui.button(this, "Probar la voz", false);
+        test.setOnClickListener(v -> {
+            prefs.touchAdultSession();
+            GuardService g = GuardService.running;
+            Speaker sp = g != null && g.speaker != null ? g.speaker : speaker();
+            sp.say("Hola. Así suenan los avisos de Mi Inicio.");
+        });
+        card.addView(test, Ui.lp(-1, -2, dp(12)));
+    }
+
+    private Speaker speaker() {
+        if (testSpeaker == null) testSpeaker = new Speaker(this);
+        return testSpeaker;
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private LinearLayout section(LinearLayout parent, String title, String desc) {

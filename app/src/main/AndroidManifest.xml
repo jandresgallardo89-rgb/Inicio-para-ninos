@@ -8,6 +8,9 @@
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Keep the screen on during allowed time, and tell the adult about long screen time. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -36,11 +39,11 @@
             android:launchMode="singleTask"
             android:clearTaskOnLaunch="true"
             android:stateNotNeeded="true"
-            android:screenOrientation="portrait"
+            android:screenOrientation="user"
             android:windowSoftInputMode="adjustNothing"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:theme="@style/Theme.MiInicio.Home"
-            tools:ignore="LockedOrientationActivity,DiscouragedApi">
+            tools:ignore="DiscouragedApi">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
@@ -51,41 +54,55 @@
 
         <activity
             android:name=".PinActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:screenOrientation="portrait"
+            android:screenOrientation="user"
             android:theme="@style/Theme.MiInicio.Home"
-            tools:ignore="LockedOrientationActivity,DiscouragedApi" />
+            tools:ignore="DiscouragedApi" />
 
         <activity
             android:name=".SetupActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
-            android:screenOrientation="portrait"
+            android:screenOrientation="user"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MiInicio.Home"
-            tools:ignore="LockedOrientationActivity,DiscouragedApi" />
+            tools:ignore="DiscouragedApi" />
 
         <activity
             android:name=".AdminActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:screenOrientation="portrait"
+            android:screenOrientation="user"
             android:windowSoftInputMode="adjustResize|stateHidden"
             android:theme="@style/Theme.MiInicio.Adult"
-            tools:ignore="LockedOrientationActivity,DiscouragedApi" />
+            tools:ignore="DiscouragedApi" />
 
         <activity
             android:name=".AppPickerActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:screenOrientation="portrait"
+            android:screenOrientation="user"
             android:windowSoftInputMode="adjustResize|stateHidden"
             android:theme="@style/Theme.MiInicio.Adult"
-            tools:ignore="LockedOrientationActivity,DiscouragedApi" />
+            tools:ignore="DiscouragedApi" />
 
-        <!-- Sends the child back home when an app that is not allowed opens. -->
+        <activity
+            android:name=".UsageActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:screenOrientation="user"
+            android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:theme="@style/Theme.MiInicio.Adult"
+            tools:ignore="DiscouragedApi" />
+
+        <!-- Sends the child back home when an app that is not allowed opens, counts screen
+             time, enforces the schedule and says out loud which app opens or closes. -->
         <service
             android:name=".GuardService"
             android:exported="true"

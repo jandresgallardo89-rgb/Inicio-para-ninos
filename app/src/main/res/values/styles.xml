@@ -4,7 +4,6 @@
         <item name="android:colorAccent">#5B5BD6</item>
         <item name="android:colorPrimary">#5B5BD6</item>
         <item name="android:colorPrimaryDark">#3F3FB0</item>
-        <item name="android:fontFamily">@font/nunito_semibold</item>
     </style>
 
     <!-- Child-facing screens: draw behind transparent system bars. -->

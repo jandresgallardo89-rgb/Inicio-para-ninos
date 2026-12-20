@@ -3,6 +3,7 @@ package app.miinicio.launcher;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -76,6 +77,17 @@ public class PinActivity extends Activity {
         handler.removeCallbacks(lockoutTick);
     }
 
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // Turned the phone: same keypad and same digits typed, laid out for the new shape.
+        CharSequence err = error.getText();
+        setContentView(buildLayout());
+        refresh();
+        error.setText(err);
+        updateLockout();
+    }
+
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
@@ -90,12 +102,18 @@ public class PinActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{0xFF3A3C94, 0xFF16173F}));
+        boolean land = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+
+        // Portrait: one column. Landscape: texts on the left, keypad on the right.
+        LinearLayout main = new LinearLayout(this);
+        main.setOrientation(land ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        Ui.padAroundSystemBars(main, dp(24), dp(12), dp(24), dp(land ? 12 : 20));
+        root.addView(main, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        Ui.padAroundSystemBars(col, dp(24), dp(12), dp(24), dp(20));
-        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        main.addView(col, land ? new LinearLayout.LayoutParams(0, -1, 1f) : new LinearLayout.LayoutParams(-1, 0, 1f));
 
         TextView cancel = Ui.text(this, "✕  Cancelar", 16, 0xCCFFFFFF, Ui.bold(this));
         cancel.setPadding(dp(4), dp(10), dp(12), dp(10));
@@ -112,11 +130,11 @@ public class PinActivity extends Activity {
         icon.setColorFilter(Color.WHITE);
         icon.setPadding(dp(16), dp(16), dp(16), dp(16));
         icon.setBackground(Ui.oval(0x26FFFFFF));
-        col.addView(icon, new LinearLayout.LayoutParams(dp(68), dp(68)));
+        col.addView(icon, new LinearLayout.LayoutParams(dp(land ? 56 : 68), dp(land ? 56 : 68)));
 
         title = Ui.text(this, "", 25, Color.WHITE, Ui.black(this));
         title.setGravity(Gravity.CENTER);
-        col.addView(title, Ui.lp(-1, -2, dp(14)));
+        col.addView(title, Ui.lp(-1, -2, dp(land ? 10 : 14)));
 
         subtitle = Ui.text(this, "", 15, 0xCCFFFFFF, Ui.semi(this));
         subtitle.setGravity(Gravity.CENTER);
@@ -124,7 +142,7 @@ public class PinActivity extends Activity {
 
         dots = new LinearLayout(this);
         dots.setGravity(Gravity.CENTER);
-        col.addView(dots, Ui.lp(-1, dp(30), dp(22)));
+        col.addView(dots, Ui.lp(-1, dp(30), dp(land ? 16 : 22)));
 
         error = Ui.text(this, "", 14, 0xFFFFB9B9, Ui.bold(this));
         error.setGravity(Gravity.CENTER);
@@ -133,21 +151,38 @@ public class PinActivity extends Activity {
 
         col.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
 
+        LinearLayout keys = col;
+        if (land) {
+            keys = new LinearLayout(this);
+            keys.setOrientation(LinearLayout.VERTICAL);
+            keys.setGravity(Gravity.CENTER);
+            main.addView(keys, new LinearLayout.LayoutParams(0, -1, 1f));
+        }
         pad = buildPad();
-        col.addView(pad, new LinearLayout.LayoutParams(-2, -2));
+        keys.addView(pad, new LinearLayout.LayoutParams(-2, -2));
 
         forgot = Ui.text(this, "¿Olvidaste la clave?", 14, 0x99FFFFFF, Ui.bold(this));
-        forgot.setPadding(dp(12), dp(14), dp(12), dp(4));
+        forgot.setPadding(dp(12), dp(land ? 8 : 14), dp(12), dp(4));
         forgot.setOnClickListener(v -> showForgotHelp());
-        col.addView(forgot, new LinearLayout.LayoutParams(-2, -2));
+        keys.addView(forgot, new LinearLayout.LayoutParams(-2, -2));
         return root;
+    }
+
+    /** Key size that lets the whole keypad fit the screen height (small phones, landscape). */
+    private int keySizeDp(int marginDp) {
+        Configuration c = getResources().getConfiguration();
+        boolean land = c.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        int reserved = land ? 90 : 360; // status bar, forgot link, and in portrait the texts above
+        int fit = (c.screenHeightDp - reserved) / 4 - 2 * marginDp;
+        return Math.max(48, Math.min(76, fit));
     }
 
     private LinearLayout buildPad() {
         String[][] keys = {{"1", "2", "3"}, {"4", "5", "6"}, {"7", "8", "9"}, {"<", "0", "OK"}};
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
-        int size = dp(76), m = dp(9);
+        int mDp = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 6 : 9;
+        int size = dp(keySizeDp(mDp)), m = dp(mDp);
         for (String[] row : keys) {
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.HORIZONTAL);
@@ -314,7 +349,7 @@ public class PinActivity extends Activity {
 
     private void updateLockout() {
         handler.removeCallbacks(lockoutTick);
-        long left = prefs.lockoutUntil() - System.currentTimeMillis();
+        long left = prefs.lockoutUntil() - Clock.now();
         boolean wasLocked = lockedOut;
         lockedOut = stage == STAGE_VERIFY && left > 0;
         pad.setAlpha(lockedOut ? 0.35f : 1f);

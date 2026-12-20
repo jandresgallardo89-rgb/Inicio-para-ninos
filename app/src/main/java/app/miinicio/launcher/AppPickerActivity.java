@@ -90,7 +90,7 @@ public class AppPickerActivity extends Activity {
     }
 
     private View buildLayout() {
-        LinearLayout root = new LinearLayout(this);
+        LinearLayout root = new Ui.MaxWidthLayout(this, Ui.readableWidth(this));
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.ADULT_BG);
         root.setPadding(dp(16), dp(16), dp(16), 0);
@@ -143,7 +143,11 @@ public class AppPickerActivity extends Activity {
         list.setPadding(0, dp(8), 0, dp(28));
         list.setAdapter(adapter);
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
-        return root;
+        // On tablets and in landscape the list stays a readable column in the middle.
+        FrameLayout outer = new FrameLayout(this);
+        outer.setBackgroundColor(Ui.ADULT_BG);
+        outer.addView(root, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER_HORIZONTAL));
+        return outer;
     }
 
     private void rebuild() {

@@ -15,9 +15,11 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 31)
+@Config(sdk = {24, 31})
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
 public class PinTest {
     private Prefs prefs;
 

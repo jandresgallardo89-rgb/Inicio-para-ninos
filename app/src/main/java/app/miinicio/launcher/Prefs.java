@@ -20,6 +20,7 @@ final class Prefs {
     private static final String FILE = "mi_inicio";
     private static final String K_HASH = "pin_hash";
     private static final String K_SALT = "pin_salt";
+    private static final String K_ALGO = "pin_algo";
     private static final String K_FAILS = "pin_fails";
     private static final String K_LOCKOUT = "pin_lockout_until";
     private static final String K_SETUP = "setup_done";
@@ -29,6 +30,21 @@ final class Prefs {
     private static final String K_APPS = "apps";
     private static final String K_ADULT_UNTIL = "adult_until";
     private static final String K_SESSION_MIN = "session_minutes";
+    // Version 2: schedule, limits, voice, screen.
+    private static final String K_SCHED_ON = "schedule_on";
+    private static final String K_SCHED_START = "schedule_start_min";
+    private static final String K_SCHED_END = "schedule_end_min";
+    private static final String K_SCHED_DAYS = "schedule_days";
+    private static final String K_LIMIT_MIN = "daily_limit_min";
+    private static final String K_BONUS_DAY = "bonus_day";
+    private static final String K_BONUS_MIN = "bonus_min";
+    private static final String K_KEEP_ON = "keep_screen_on";
+    private static final String K_LONG_USE = "long_use_alert_min";
+    private static final String K_SPEAK_APPS = "speak_apps";
+    private static final String K_SPEAK_TIME = "speak_time";
+
+    /** All seven days: bit 0 = Monday ... bit 6 = Sunday (Schedule.dayIndex). */
+    static final int ALL_DAYS = 0x7F;
 
     private static final long MAX_SESSION_MS = 61 * 60_000L;
 
@@ -54,9 +70,11 @@ final class Prefs {
 
     void setPin(String pin) {
         byte[] salt = PinHash.newSalt();
+        String algo = PinHash.bestAlgorithm();
         sp.edit()
                 .putString(K_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
-                .putString(K_HASH, PinHash.hash(pin, salt))
+                .putString(K_ALGO, algo)
+                .putString(K_HASH, PinHash.hash(pin, salt, algo))
                 .putInt(K_FAILS, 0)
                 .putLong(K_LOCKOUT, 0)
                 .commit();
@@ -66,14 +84,17 @@ final class Prefs {
         String hash = sp.getString(K_HASH, null);
         String salt = sp.getString(K_SALT, null);
         if (hash == null || salt == null) return false;
-        return PinHash.equal(hash, PinHash.hash(pin, Base64.decode(salt, Base64.NO_WRAP)));
+        // Version 1 did not store the algorithm; it always used SHA-256.
+        String algo = sp.getString(K_ALGO, PinHash.SHA256);
+        return PinHash.equal(hash, PinHash.hash(pin, Base64.decode(salt, Base64.NO_WRAP), algo));
     }
 
-    /** Forgets the PIN; the setup wizard runs again (apps and name are kept). */
+    /** Forgets the PIN; the setup wizard runs again (apps and settings are kept). */
     void clearPin() {
         sp.edit()
                 .remove(K_HASH)
                 .remove(K_SALT)
+                .remove(K_ALGO)
                 .putBoolean(K_SETUP, false)
                 .putInt(K_FAILS, 0)
                 .putLong(K_LOCKOUT, 0)
@@ -99,7 +120,7 @@ final class Prefs {
         if (fails % 5 == 0) {
             int shift = Math.min(fails / 5 - 1, 6);
             long ms = Math.min(30_000L << shift, 15 * 60_000L);
-            until = System.currentTimeMillis() + ms;
+            until = Clock.now() + ms;
         }
         SharedPreferences.Editor e = sp.edit().putInt(K_FAILS, fails);
         if (until > 0) e.putLong(K_LOCKOUT, until);
@@ -138,6 +159,7 @@ final class Prefs {
         sp.edit().putInt(K_THEME, theme).apply();
     }
 
+    /** Icon size: 2 = large, 3 = medium, 4 = small (named after the phone's column count). */
     int columns() {
         int c = sp.getInt(K_COLS, 3);
         return (c < 2 || c > 4) ? 3 : c;
@@ -154,6 +176,92 @@ final class Prefs {
     void setSessionMinutes(int minutes) {
         sp.edit().putInt(K_SESSION_MIN, minutes).apply();
         touchAdultSession();
+    }
+
+    // ---------------------------------------------------------------- schedule & limits
+
+    boolean scheduleEnabled() {
+        return sp.getBoolean(K_SCHED_ON, false);
+    }
+
+    void setScheduleEnabled(boolean on) {
+        sp.edit().putBoolean(K_SCHED_ON, on).apply();
+    }
+
+    /** Minutes after midnight when use is allowed to start (default 8:00). */
+    int scheduleStart() {
+        return sp.getInt(K_SCHED_START, 8 * 60);
+    }
+
+    /** Minutes after midnight when use must stop (default 20:00). */
+    int scheduleEnd() {
+        return sp.getInt(K_SCHED_END, 20 * 60);
+    }
+
+    void setScheduleTimes(int startMin, int endMin) {
+        sp.edit().putInt(K_SCHED_START, startMin).putInt(K_SCHED_END, endMin).apply();
+    }
+
+    int scheduleDays() {
+        return sp.getInt(K_SCHED_DAYS, ALL_DAYS) & ALL_DAYS;
+    }
+
+    void setScheduleDays(int mask) {
+        sp.edit().putInt(K_SCHED_DAYS, mask & ALL_DAYS).apply();
+    }
+
+    /** Daily screen-time limit in minutes; 0 = no limit. */
+    int dailyLimitMinutes() {
+        return Math.max(0, sp.getInt(K_LIMIT_MIN, 0));
+    }
+
+    void setDailyLimitMinutes(int minutes) {
+        sp.edit().putInt(K_LIMIT_MIN, Math.max(0, minutes)).apply();
+    }
+
+    /** Extra minutes the adult granted today (0 on any other day). */
+    int bonusMinutesToday() {
+        return UsageStore.dayKey(Clock.now()).equals(sp.getString(K_BONUS_DAY, ""))
+                ? sp.getInt(K_BONUS_MIN, 0) : 0;
+    }
+
+    void addBonusMinutesToday(int minutes) {
+        int now = bonusMinutesToday();
+        sp.edit().putString(K_BONUS_DAY, UsageStore.dayKey(Clock.now()))
+                .putInt(K_BONUS_MIN, Math.max(0, now + minutes)).apply();
+    }
+
+    boolean keepScreenOn() {
+        return sp.getBoolean(K_KEEP_ON, true);
+    }
+
+    void setKeepScreenOn(boolean on) {
+        sp.edit().putBoolean(K_KEEP_ON, on).apply();
+    }
+
+    /** Warn after this many minutes of continuous screen use; 0 = never. */
+    int longUseAlertMinutes() {
+        return Math.max(0, sp.getInt(K_LONG_USE, 60));
+    }
+
+    void setLongUseAlertMinutes(int minutes) {
+        sp.edit().putInt(K_LONG_USE, Math.max(0, minutes)).apply();
+    }
+
+    boolean speakApps() {
+        return sp.getBoolean(K_SPEAK_APPS, true);
+    }
+
+    void setSpeakApps(boolean on) {
+        sp.edit().putBoolean(K_SPEAK_APPS, on).apply();
+    }
+
+    boolean speakTime() {
+        return sp.getBoolean(K_SPEAK_TIME, true);
+    }
+
+    void setSpeakTime(boolean on) {
+        sp.edit().putBoolean(K_SPEAK_TIME, on).apply();
     }
 
     // ---------------------------------------------------------------- child's apps
@@ -193,8 +301,7 @@ final class Prefs {
 
     /** While a session is active nothing is blocked. Starts after the PIN is entered. */
     void startAdultSession() {
-        sp.edit().putLong(K_ADULT_UNTIL,
-                System.currentTimeMillis() + sessionMinutes() * 60_000L).commit();
+        sp.edit().putLong(K_ADULT_UNTIL, Clock.now() + sessionMinutes() * 60_000L).commit();
     }
 
     void touchAdultSession() {
@@ -210,7 +317,7 @@ final class Prefs {
     }
 
     long adultRemainingMs() {
-        long left = sp.getLong(K_ADULT_UNTIL, 0) - System.currentTimeMillis();
+        long left = sp.getLong(K_ADULT_UNTIL, 0) - Clock.now();
         // A value far in the future means the clock was moved: do not trust it.
         return (left > 0 && left <= MAX_SESSION_MS) ? left : 0;
     }

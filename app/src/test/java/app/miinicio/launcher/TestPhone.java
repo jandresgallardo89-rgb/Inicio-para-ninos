@@ -49,10 +49,23 @@ final class TestPhone {
         return RuntimeEnvironment.getApplication();
     }
 
+    /** Fresh settings, screen-time store and clock for each test (singletons outlive tests). */
     static void resetPrefs() throws Exception {
-        Field f = Prefs.class.getDeclaredField("instance");
-        f.setAccessible(true);
-        f.set(null, null);
+        for (Class<?> k : new Class<?>[]{Prefs.class, UsageStore.class}) {
+            Field f = k.getDeclaredField("instance");
+            f.setAccessible(true);
+            f.set(null, null);
+        }
+        Clock.setForTests(-1);
+        GuardService.running = null;
+    }
+
+    /** Milliseconds for a local date and time (month 1-12). */
+    static long at(int year, int month, int day, int hour, int minute) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.clear();
+        c.set(year, month - 1, day, hour, minute, 0);
+        return c.getTimeInMillis();
     }
 
     static ComponentName component(int i) {

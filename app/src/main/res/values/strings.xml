@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Mi Inicio</string>
     <string name="guard_label">Mi Inicio · Protección</string>
-    <string name="guard_description">Mantiene al niño dentro de Mi Inicio: si se abre una app que no está permitida, vuelve al inicio. Se desactiva solo con la clave del adulto.</string>
+    <string name="guard_description">Mantiene al niño dentro de Mi Inicio: si se abre una app que no está permitida, vuelve al inicio. También cuenta el tiempo de pantalla, aplica el horario y el límite diario, y dice en voz alta qué app se abre o se cierra. Se desactiva solo con la clave del adulto.</string>
     <string name="admin_label">Mi Inicio · Protección contra desinstalación</string>
-    <string name="admin_description">Evita que Mi Inicio se desinstale sin la clave del adulto tutor.</string>
+    <string name="admin_description">Evita que Mi Inicio se desinstale sin la clave del adulto tutor y bloquea la pantalla cuando se acaba el tiempo de uso.</string>
 </resources>

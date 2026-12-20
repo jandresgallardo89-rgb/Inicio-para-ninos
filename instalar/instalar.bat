@@ -38,7 +38,7 @@ echo.
 echo [2/6] Poniendolo como pantalla de inicio principal...
 "%ADB%" shell cmd role add-role-holder --user 0 android.app.role.HOME %PKG% >nul 2>nul
 "%ADB%" shell cmd package set-home-activity --user 0 %PKG%/.HomeActivity >nul 2>nul
-"%ADB%" shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | findstr /C:"%PKG%" >nul
+"%ADB%" shell cmd package resolve-activity -a android.intent.action.MAIN -c android.intent.category.HOME | findstr /C:"%PKG%" >nul
 if errorlevel 1 (echo    AVISO: hazlo en el telefono: Ajustes - Aplicaciones - Aplicaciones predeterminadas - Pantalla de inicio - Mi Inicio) else (echo    OK: Mi Inicio es el inicio principal)
 
 echo.
@@ -61,8 +61,8 @@ if errorlevel 1 (echo    AVISO: activalo desde el Panel del adulto - Estado de l
 echo.
 echo [6/6] Bateria sin restricciones...
 "%ADB%" shell dumpsys deviceidle whitelist +%PKG% >nul 2>nul
-"%ADB%" shell cmd appops set %PKG% RUN_ANY_IN_BACKGROUND allow >nul 2>nul
-"%ADB%" shell cmd appops set %PKG% RUN_IN_BACKGROUND allow >nul 2>nul
+"%ADB%" shell appops set %PKG% RUN_ANY_IN_BACKGROUND allow >nul 2>nul
+"%ADB%" shell appops set %PKG% RUN_IN_BACKGROUND allow >nul 2>nul
 echo    OK
 
 "%ADB%" shell input keyevent KEYCODE_HOME >nul 2>nul

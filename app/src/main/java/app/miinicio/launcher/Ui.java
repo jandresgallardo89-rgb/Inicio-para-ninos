@@ -2,6 +2,7 @@ package app.miinicio.launcher;
 
 import android.animation.ObjectAnimator;
 import android.app.Activity;
+import android.app.TimePickerDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -11,6 +12,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.text.InputType;
+import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -18,8 +20,10 @@ import android.view.View;
 import android.view.Window;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
 
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 /** Small view-building helpers shared by every screen (no support libraries needed). */
@@ -41,16 +45,30 @@ final class Ui {
                 c.getResources().getDisplayMetrics()));
     }
 
+    private static Typeface fontBlack, fontBold, fontSemi;
+
+    /** Nunito from assets (res/font needs Android 8; assets work on Android 7). */
+    private static Typeface font(Context c, String name) {
+        try {
+            return Typeface.createFromAsset(c.getApplicationContext().getAssets(), "fonts/" + name + ".ttf");
+        } catch (RuntimeException e) {
+            return Typeface.DEFAULT_BOLD;
+        }
+    }
+
     static Typeface black(Context c) {
-        return c.getResources().getFont(R.font.nunito_black);
+        if (fontBlack == null) fontBlack = font(c, "nunito_black");
+        return fontBlack;
     }
 
     static Typeface bold(Context c) {
-        return c.getResources().getFont(R.font.nunito_extrabold);
+        if (fontBold == null) fontBold = font(c, "nunito_extrabold");
+        return fontBold;
     }
 
     static Typeface semi(Context c) {
-        return c.getResources().getFont(R.font.nunito_semibold);
+        if (fontSemi == null) fontSemi = font(c, "nunito_semibold");
+        return fontSemi;
     }
 
     static GradientDrawable round(int color, float radiusPx) {
@@ -191,7 +209,12 @@ final class Ui {
 
     /** White rounded card used to group settings. */
     static LinearLayout card(Context c) {
-        LinearLayout l = new LinearLayout(c);
+        return card(c, Integer.MAX_VALUE);
+    }
+
+    /** Card that stops growing at {@code maxWidthPx} (tablets, landscape). */
+    static LinearLayout card(Context c, int maxWidthPx) {
+        LinearLayout l = new MaxWidthLayout(c, maxWidthPx);
         l.setOrientation(LinearLayout.VERTICAL);
         int p = dp(c, 18);
         l.setPadding(p, p, p, p);
@@ -298,6 +321,162 @@ final class Ui {
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             if (i > 0) p.leftMargin = dp(c, 8);
             row.addView(chip, p);
+        }
+    }
+
+    /** Chips laid out in rows of {@code perRow}, so long lists still fit on a phone. */
+    static LinearLayout chipGrid(Context c, String[] labels, int[] values, int selected, int perRow,
+                                 IntConsumer onPick) {
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        fillChipGrid(col, labels, values, selected, perRow, onPick);
+        return col;
+    }
+
+    private static void fillChipGrid(LinearLayout col, String[] labels, int[] values, int selected,
+                                     int perRow, IntConsumer onPick) {
+        Context c = col.getContext();
+        col.removeAllViews();
+        LinearLayout row = null;
+        for (int i = 0; i < labels.length; i++) {
+            if (i % perRow == 0) {
+                row = new LinearLayout(c);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                col.addView(row, lp(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, i == 0 ? 0 : dp(c, 8)));
+            }
+            final int value = values[i];
+            TextView chip = chip(c, labels[i], value == selected);
+            chip.setOnClickListener(v -> {
+                onPick.accept(value);
+                fillChipGrid(col, labels, values, value, perRow, onPick);
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i % perRow > 0) p.leftMargin = dp(c, 8);
+            row.addView(chip, p);
+        }
+        // Keep the last row's chips the same width as the others.
+        int rest = labels.length % perRow;
+        if (rest != 0) {
+            for (int i = rest; i < perRow; i++) {
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, 1, 1f);
+                p.leftMargin = dp(c, 8);
+                row.addView(new View(c), p);
+            }
+        }
+    }
+
+    private static TextView chip(Context c, String label, boolean on) {
+        TextView chip = text(c, label, 14, on ? Color.WHITE : TEXT, bold(c));
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(dp(c, 6), dp(c, 11), dp(c, 6), dp(c, 11));
+        chip.setBackground(pressable(c, on ? ACCENT : 0xFFEEF0F8, 12, 0x225B5BD6));
+        chip.setClickable(true);
+        chip.setSelected(on);
+        return chip;
+    }
+
+    /** Seven day chips (L M X J V S D) that switch on and off; bit 0 = Monday. */
+    static LinearLayout dayPicker(Context c, int mask, IntConsumer onChange) {
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        fillDays(row, mask, onChange);
+        return row;
+    }
+
+    private static void fillDays(LinearLayout row, int mask, IntConsumer onChange) {
+        Context c = row.getContext();
+        row.removeAllViews();
+        String[] full = {"lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"};
+        for (int i = 0; i < 7; i++) {
+            final int bit = 1 << i;
+            boolean on = (mask & bit) != 0;
+            TextView d = text(c, Schedule.DAY_LETTERS[i], 15, on ? Color.WHITE : TEXT_SOFT, black(c));
+            d.setGravity(Gravity.CENTER);
+            d.setBackground(pressable(c, on ? ACCENT : 0xFFEEF0F8, 40, 0x225B5BD6));
+            d.setClickable(true);
+            d.setSelected(on);
+            d.setContentDescription(full[i] + (on ? ", permitido" : ", no permitido"));
+            d.setOnClickListener(v -> {
+                int next = mask ^ bit;
+                onChange.accept(next);
+                fillDays(row, next, onChange);
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(c, 42), 1f);
+            if (i > 0) p.leftMargin = dp(c, 6);
+            row.addView(d, p);
+        }
+    }
+
+    /** A setting with a title, an optional hint and an on/off switch on the right. */
+    static LinearLayout switchRow(Context c, String title, String hint, boolean on, Consumer<Boolean> onChange) {
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(c, 8), 0, dp(c, 8));
+        LinearLayout texts = new LinearLayout(c);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(text(c, title, 15, TEXT, bold(c)));
+        if (hint != null) {
+            TextView h = text(c, hint, 13, TEXT_SOFT, semi(c));
+            h.setPadding(0, dp(c, 2), 0, 0);
+            texts.addView(h);
+        }
+        row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Switch sw = new Switch(c);
+        sw.setChecked(on);
+        sw.setContentDescription(title);
+        tintSwitch(sw);
+        sw.setOnCheckedChangeListener((b, checked) -> onChange.accept(checked));
+        row.addView(sw, lp(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        row.setClickable(true);
+        row.setOnClickListener(v -> sw.toggle());
+        return row;
+    }
+
+    private static void tintSwitch(Switch sw) {
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        sw.setThumbTintList(new ColorStateList(states, new int[]{ACCENT, 0xFFF4F5FB}));
+        sw.setTrackTintList(new ColorStateList(states, new int[]{0x885B5BD6, 0xFFB9BCCF}));
+    }
+
+    /** Button showing a time of day; tapping it opens the phone's time picker. */
+    static TextView timeButton(Context c, int minutesOfDay, IntConsumer onPick) {
+        TextView b = text(c, Schedule.clock(c, minutesOfDay), 20, TEXT, black(c));
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(c, 10), dp(c, 12), dp(c, 10), dp(c, 12));
+        b.setBackground(pressable(c, 0xFFEEF0F8, 14, 0x225B5BD6));
+        b.setClickable(true);
+        final int[] current = {minutesOfDay};
+        b.setOnClickListener(v -> new TimePickerDialog(c, (picker, h, m) -> {
+            current[0] = h * 60 + m;
+            b.setText(Schedule.clock(c, current[0]));
+            onPick.accept(current[0]);
+        }, current[0] / 60, current[0] % 60, DateFormat.is24HourFormat(c)).show());
+        return b;
+    }
+
+    /** Width limit for adult screens on tablets and in landscape, so lines stay readable. */
+    static int readableWidth(Context c) {
+        return dp(c, 620);
+    }
+
+    /** Vertical box that never grows wider than a maximum (tablets, landscape). */
+    static class MaxWidthLayout extends LinearLayout {
+        private final int maxWidth;
+
+        MaxWidthLayout(Context c, int maxWidthPx) {
+            super(c);
+            maxWidth = maxWidthPx;
+            setOrientation(VERTICAL);
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int w = MeasureSpec.getSize(widthSpec);
+            if (w > maxWidth) widthSpec = MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.getMode(widthSpec));
+            super.onMeasure(widthSpec, heightSpec);
         }
     }
 }

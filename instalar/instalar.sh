@@ -58,7 +58,7 @@ if "$ADB" install -r -g "$APK"; then ok "App instalada"; else echo "❌ Falló l
 step "2/6 Poniéndolo como pantalla de inicio principal"
 sh_ cmd role add-role-holder --user 0 android.app.role.HOME "$PKG" >/dev/null
 sh_ cmd package set-home-activity --user 0 "$HOME_ACT" >/dev/null
-if sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | grep -q "$PKG"; then
+if sh_ cmd package resolve-activity -a android.intent.action.MAIN -c android.intent.category.HOME | grep -q "$PKG"; then
   ok "Mi Inicio es el inicio principal"
 else
   warn "No se pudo fijar solo. En el teléfono: Ajustes > Aplicaciones > Aplicaciones predeterminadas > Pantalla de inicio > Mi Inicio"
@@ -90,8 +90,8 @@ fi
 
 step "6/6 Batería sin restricciones (para que Android no lo pause)"
 sh_ dumpsys deviceidle whitelist +"$PKG" >/dev/null
-sh_ cmd appops set "$PKG" RUN_ANY_IN_BACKGROUND allow >/dev/null
-sh_ cmd appops set "$PKG" RUN_IN_BACKGROUND allow >/dev/null
+sh_ appops set "$PKG" RUN_ANY_IN_BACKGROUND allow >/dev/null
+sh_ appops set "$PKG" RUN_IN_BACKGROUND allow >/dev/null
 if sh_ dumpsys deviceidle whitelist | grep -q "$PKG"; then ok "Sin restricciones de batería"; else warn "Revisa: Ajustes > Batería > Límites de uso en segundo plano"; fi
 
 step "Abriendo Mi Inicio en el teléfono"

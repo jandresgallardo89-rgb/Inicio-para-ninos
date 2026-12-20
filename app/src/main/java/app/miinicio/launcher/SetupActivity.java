@@ -47,10 +47,10 @@ public class SetupActivity extends Activity {
         center.setPadding(dp(18), dp(24), dp(18), dp(24));
         scroll.addView(center, new FrameLayout.LayoutParams(-1, -2));
 
-        card = Ui.card(this);
+        card = Ui.card(this, dp(560));
         card.setPadding(dp(24), dp(26), dp(24), dp(24));
         card.setElevation(dp(10));
-        center.addView(card, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+        center.addView(card, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         setContentView(root);
 
         step = state == null ? STEP_WELCOME : state.getInt(STATE_STEP, STEP_WELCOME);
