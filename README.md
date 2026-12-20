@@ -1,6 +1,6 @@
 # Inicio-para-ninos
 
-**Mi Inicio** es una pantalla de inicio (launcher) sencilla para el teléfono de un niño o niña. Se probó pensando en un Samsung Galaxy S10+ (Android 12), pero funciona desde Android 7 en teléfonos y tablets, en vertical y en horizontal.
+**Mi Inicio** es una pantalla de inicio (launcher) sencilla para el teléfono de un niño o niña. Se probó pensando en un Samsung Galaxy S10+ y en tablet samsung S9+ (Android 12/16), pero funciona desde Android 7 en teléfonos y tablets, en vertical y en horizontal.
 
 <p>
   <img src="capturas/7_inicio_tiempo_restante.png" width="200" alt="Inicio con el tiempo que queda">
