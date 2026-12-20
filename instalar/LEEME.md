@@ -118,7 +118,7 @@ Ejecuta otra vez `instalar.bat` (o `./instalar.sh`) con el `MiInicio.apk` nuevo 
 
 ---
 
-## Carpeta `codigo-fuente`
+## Código fuente y llave de firma
 
-Proyecto Android completo (Java, sin librerías externas). Para recompilar: `gradle assembleRelease`.
-**Guarda bien `keystore/`**: las actualizaciones futuras deben firmarse con esa misma llave, o Android no dejará instalarlas encima.
+El código está en GitHub: <https://github.com/jandresgallardo89-rgb/Inicio-para-ninos>. Para recompilar: `./gradlew assembleRelease`.
+La llave de firma (`keystore/`) **no está en el repositorio**: venía en la carpeta `codigo-fuente/keystore` del ZIP de la versión 1.0. Guárdala en un lugar privado: las actualizaciones futuras deben firmarse con esa misma llave, o Android no dejará instalarlas encima.
