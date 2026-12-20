@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MiInicio" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#5B5BD6</item>
+        <item name="android:colorPrimary">#5B5BD6</item>
+        <item name="android:colorPrimaryDark">#3F3FB0</item>
+        <item name="android:fontFamily">@font/nunito_semibold</item>
+    </style>
+
+    <!-- Child-facing screens: draw behind transparent system bars. -->
+    <style name="Theme.MiInicio.Home">
+        <item name="android:windowBackground">@drawable/bg_home_window</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Activity</item>
+    </style>
+
+    <!-- Adult screens: calm light background. -->
+    <style name="Theme.MiInicio.Adult">
+        <item name="android:windowBackground">@color/adult_bg</item>
+        <item name="android:statusBarColor">@color/adult_bg</item>
+        <item name="android:navigationBarColor">@color/adult_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

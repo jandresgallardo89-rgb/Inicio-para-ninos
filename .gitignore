@@ -1,0 +1,20 @@
+# Signing key and its passwords: never commit (public repository)
+keystore/
+*.jks
+*.keystore
+keystore.properties
+
+# Machine-specific SDK path
+local.properties
+
+# Build output and caches
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+
+# IDE
+.idea/
+*.iml
+.DS_Store
